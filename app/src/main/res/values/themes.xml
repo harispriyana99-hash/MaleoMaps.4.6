@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="hutan">#173F26</color>
+    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/hutan</item>
+        <item name="android:colorPrimaryDark">@color/hutan</item>
+        <item name="android:statusBarColor">@color/hutan</item>
+        <item name="android:navigationBarColor">@color/hutan</item>
+        <item name="android:windowBackground">@color/hutan</item>
+    </style>
+</resources>

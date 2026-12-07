@@ -1,0 +1,52 @@
+// MALEO_EDISI: transfer  (APK sebar, pembayaran transfer bank; tanpa Google Play Billing)
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'id.maleomaps.app'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'id.maleomaps.app'
+        minSdk 24
+        targetSdk 36
+        versionCode 18
+        versionName '4.6.0'
+    }
+
+    // Keystore lokal dikeluarkan dari source distribusi.
+    def uploadKs = System.getenv('MALEO_UPLOAD_KEYSTORE')
+    signingConfigs {
+        if (uploadKs) {
+            upload { storeFile file(uploadKs); storePassword System.getenv('MALEO_UPLOAD_STORE_PASSWORD'); keyAlias System.getenv('MALEO_UPLOAD_KEY_ALIAS'); keyPassword System.getenv('MALEO_UPLOAD_KEY_PASSWORD') }
+        }
+    }
+
+    buildTypes {
+        debug {
+            // debug memakai debug keystore bawaan Android
+        }
+        release {
+            minifyEnabled false
+            if (uploadKs) signingConfig signingConfigs.upload
+            else signingConfig signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+    androidResources {
+        noCompress += ['wasm', 'bcmap', 'pfb']
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'androidx.core:core:1.13.1'
+}

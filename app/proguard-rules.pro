@@ -1,0 +1,1 @@
+-keepclassmembers class id.maleomaps.app.MainActivity$Bridge { @android.webkit.JavascriptInterface <methods>; }
