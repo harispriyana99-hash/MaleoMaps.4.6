@@ -1,0 +1,91 @@
+# MALEO MAPS — bangun APK dan AAB (Play Store) dari ZIP *android_upload*.zip
+# Edisi transfer (app/build.gradle berisi "MALEO_EDISI: transfer"): APK rilis siap sebar MALEO_MAPS_v<versi>.apk, tanpa AAB.
+# Server pendaftaran: isi Variabel repositori MALEO_REG_URL (URL Apps Script .../exec).
+# AAB hanya dibuat bila GitHub Secrets kunci upload sudah diisi:
+#   MALEO_UPLOAD_KEYSTORE_BASE64, MALEO_UPLOAD_STORE_PASSWORD, MALEO_UPLOAD_KEY_ALIAS, MALEO_UPLOAD_KEY_PASSWORD
+name: Build APK & AAB
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Siapkan kunci upload Play Store
+        env:
+          KS_B64: ${{ secrets.MALEO_UPLOAD_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/upload.jks"
+            echo "MALEO_UPLOAD_KEYSTORE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+            echo "Kunci upload ditemukan."
+          else
+            echo "::warning::Secret MALEO_UPLOAD_KEYSTORE_BASE64 belum diisi, jadi AAB Play Store tidak dibuat (APK uji tetap dibuat)."
+          fi
+      - name: Build APK dan AAB dari source atau ZIP
+        env:
+          MALEO_UPLOAD_STORE_PASSWORD: ${{ secrets.MALEO_UPLOAD_STORE_PASSWORD }}
+          MALEO_UPLOAD_KEY_ALIAS: ${{ secrets.MALEO_UPLOAD_KEY_ALIAS }}
+          MALEO_UPLOAD_KEY_PASSWORD: ${{ secrets.MALEO_UPLOAD_KEY_PASSWORD }}
+          MALEO_REG_URL: ${{ vars.MALEO_REG_URL }}
+        run: |
+          N=$(ls -1 *android_upload*.zip 2>/dev/null | wc -l)
+          if [ "$N" -eq 1 ]; then
+            ZIP=$(ls -1 *android_upload*.zip)
+            echo "Memakai source ZIP $ZIP"
+            mkdir -p proj
+            unzip -q "$ZIP" -d proj
+            cd proj
+          elif [ "$N" -eq 0 ] && [ -f app/build.gradle ] && [ -f gradlew ]; then
+            echo "Memakai source proyek yang sudah berada di root repositori."
+          else
+            echo "::error::Simpan tepat satu file *android_upload*.zip di root, atau unggah isi proyek MALEO MAPS langsung ke root repositori."
+            echo "::error::Jumlah ZIP yang cocok: $N; source Gradle di root: $([ -f app/build.gradle ] && echo ya || echo tidak)."
+            exit 1
+          fi
+          WWW=app/src/main/assets/www/index.html
+          VER=$(grep -o "versionName '[^']*'" app/build.gradle | head -1)
+          echo "::notice::MALEO MAPS $VER dari $ZIP"
+          if grep -q "script.google.com/macros" "$WWW"; then echo "::notice::URL server pendaftaran sudah tertanam di ZIP."; fi
+          if grep -q "__REG_ENDPOINT__" "$WWW"; then
+            URL=$(printf '%s' "$MALEO_REG_URL" | tr -d ' \t\r\n"'"'" | sed 's#/*$##')
+            if [ -z "$URL" ]; then
+              echo "::warning::Variabel MALEO_REG_URL KOSONG atau tidak ditemukan. Isi di Settings > Secrets and variables > Actions > tab VARIABLES (bukan Secrets). Halaman pendaftaran NONAKTIF di build ini."
+            elif echo "$URL" | grep -Eq '^https://script\.google\.com/(a/macros/[A-Za-z0-9.-]+|macros)/s/[A-Za-z0-9_-]+/exec$'; then
+              sed -i "s#__REG_ENDPOINT__#${URL}#g" "$WWW"
+              echo "Server pendaftaran dipasang: $URL"
+            else
+              echo "::warning::Format MALEO_REG_URL salah: '$URL'. Harus seperti https://script.google.com/macros/s/XXXX/exec (URL Aplikasi web, berakhiran /exec, bukan /dev atau URL editor). Halaman pendaftaran NONAKTIF di build ini."
+            fi
+          fi
+          chmod +x gradlew
+          if grep -q "MALEO_EDISI: transfer" app/build.gradle; then
+            V=$(grep -o "versionName '[^']*'" app/build.gradle | head -1 | cut -d"'" -f2)
+            echo "::notice::Edisi transfer (APK sebar) v$V"
+            ./gradlew --no-daemon assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk "../MALEO_MAPS_v$V.apk"
+            keytool -printcert -jarfile "../MALEO_MAPS_v$V.apk" | grep -E "Owner|SHA256:" || true
+            exit 0
+          fi
+          ./gradlew --no-daemon assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../MALEO_MAPS.apk
+          if [ -n "$MALEO_UPLOAD_KEYSTORE" ]; then
+            ./gradlew --no-daemon bundleRelease
+            cp app/build/outputs/bundle/release/app-release.aab ../MALEO_MAPS_PlayStore.aab
+            keytool -printcert -jarfile ../MALEO_MAPS_PlayStore.aab | grep -E "Owner|SHA256:" || true
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MALEO_MAPS_APK
+          path: MALEO_MAPS*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MALEO_MAPS_PlayStore_AAB
+          path: MALEO_MAPS_PlayStore.aab
+          if-no-files-found: ignore
